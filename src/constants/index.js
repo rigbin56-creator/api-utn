@@ -1,5 +1,3 @@
-import { MongooseError } from "mongoose";
-
 const HTTP_MESSAGES = {
     mongooseError: "Tuvimos un error en nuestras bases de datos, intentalo de nuevo en la brevedad",
     getErrorFilms: "Error al obtener las peliculas",

@@ -1,80 +1,179 @@
+
 import { User } from "../models/userModel.js"
-import bcrypt from "bcryptjs"
+import bcryptjs from "bcryptjs"
 import jwt from "jsonwebtoken"
-import { successResponse } from "../utils/index.js"
+import { successResponse, errorResponse } from "../utils/index.js"
+import { registerSchema, loginSchema } from "../validators/userValidators.js"
 import dotenv from "dotenv"
+
 dotenv.config()
 
+// ==============================
+// OBTENER USUARIOS
+// ==============================
+
 const getUsers = async (req, res) => {
-    const users = await User.find()
-    res.json(users)
+  try {
+    const users = await User.find().select("-password")
+
+    return res.json(
+      successResponse(users, "Usuarios recuperados con éxito")
+    )
+  } catch (error) {
+    console.log(error)
+
+    return res.status(500).json(
+      errorResponse("Error al recuperar los usuarios", error.message)
+    )
+  }
 }
+
+// ==============================
+// REGISTRAR USUARIO
+// ==============================
 
 const registerUser = async (req, res) => {
-    try {
-        if (!req.body) {
-            return res.status(400).json({ error: "Para agregar un usuario necesitas información"})
-        }
+  try {
+    // Validar información con Zod
+    const validation = registerSchema.safeParse(req.body)
 
-        const body = req.body
-        const { name, email, password } = body
+    if (!validation.success) {
+      const errors = validation.error.issues.map(e => ({
+        origin: e.path[0],
+        message: e.message
+      }))
 
-        if (!name || !email || !password) {
-            return res.status(400).json({ error: "Todos los datos son requeridos"})
-        }
-
-        const foundUser = await User.findOne({ email })
-
-        if (foundUser) {
-            return res.status(409).json({ error: "Este correo ya se encuentra en uso"})
-        }
-
-        const passwordEncryptred = await bcrypt.hash(password, 10)
-
-        //  OK
-        const newUser = await User.create({ 
-            name, 
-            email, 
-            password: passwordEncryptred
-        })
-
-        res.json(successResponse(newUser, "Usuario creado exitosamente"))
-    } catch (error) {
-        res.status(500).json({ error: "Error interno del servidor"})
+      return res.status(400).json(
+        errorResponse("Error de validación", errors)
+      )
     }
+
+    const { name, email, password } = validation.data
+
+    // Buscar usuario existente
+    const foundUser = await User.findOne({ email })
+
+    if (foundUser) {
+      return res.status(409).json(
+        errorResponse("Este correo ya se encuentra en uso")
+      )
+    }
+
+    // Encriptar contraseña
+    const passwordEncrypted = await bcryptjs.hash(password, 10)
+
+    // Crear usuario
+    const newUser = await User.create({
+      name,
+      email,
+      password: passwordEncrypted
+    })
+
+    // Excluir contraseña
+    const userResponse = newUser.toObject()
+    delete userResponse.password
+
+    return res.status(201).json(
+      successResponse(userResponse, "Usuario creado exitosamente")
+    )
+
+  } catch (error) {
+    console.log(error)
+
+    if (error.code === 11000) {
+      return res.status(409).json(
+        errorResponse("Este correo ya se encuentra en uso")
+      )
+    }
+
+    if (error.name === "ValidationError") {
+      return res.status(400).json(
+        errorResponse("Error de validación", error.message)
+      )
+    }
+
+    return res.status(500).json(
+      errorResponse("Error interno del servidor", error.message)
+    )
+  }
 }
 
-const loginUser = async (req, res) => {
-    try {
-        const { email, password } = req.body
+// ==============================
+// INICIAR SESIÓN
+// ==============================
 
-        if (!email || !password) {
-            return res.status(400).json({ error: "El correo y la contraseña son obligatorios"})
-        }
+const loginUser = async (req, res, next) => {
+  try {
+    // Validar información con Zod
+    const validation = loginSchema.safeParse(req.body)
 
-        //  validación de datos
-        if (!email.endsWith("@gmail.com")) {
-            return res.status(400).json({ error: "El correo solo es valido con gmail"})
-        }
-    
-        const foundUser = await User.findOne({ email }) 
+    if (!validation.success) {
+      const errors = validation.error.issues.map(e => ({
+        origin: e.path[0],
+        message: e.message
+      }))
 
-        if (!foundUser) {
-            return res.status(401).json({ error: "Credenciales invalidas"})
-        }
-
-        const passwordValited = await bcrypt.compare(password, foundUser.password)
-
-        if (!passwordValited) {
-            return res.status(401).json({ error: "Credenciales invalidas"})
-        }
-
-        const token = jwt.sign({ name: foundUser.name }, process.env.JWT_SECRET, { expiresIn: "180h"})
-
-        res.json(successResponse(token, "Login exitoso!"))
-    } catch (error) {
-        res.status(500).json({ error: "Error interno del servidor"})
+      return res.status(400).json(
+        errorResponse("Error de validación", errors)
+      )
     }
+
+    const { email, password } = validation.data
+
+    // Buscar usuario
+    const foundUser = await User.findOne({ email })
+
+    if (!foundUser) {
+      return res.status(401).json(
+        errorResponse("Credenciales inválidas")
+      )
+    }
+
+    // Comparar contraseña
+    const passwordValidated = await bcryptjs.compare(
+      password,
+      foundUser.password
+    )
+
+    if (!passwordValidated) {
+      return res.status(401).json(
+        errorResponse("Credenciales inválidas")
+      )
+    }
+
+    // Generar JWT
+    const token = jwt.sign(
+      {
+        id: foundUser._id,
+        name: foundUser.name,
+        email: foundUser.email
+      },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: "1h"
+      }
+    )
+
+    return res.json(
+      successResponse(
+        {
+          token
+        },
+        "Login exitoso"
+      )
+    )
+
+  } catch (error) {
+    return next(error)
+  }
 }
 
-export { getUsers, registerUser, loginUser }
+// ==============================
+// EXPORTACIONES
+// ==============================
+
+export {
+  getUsers,
+  registerUser,
+  loginUser
+}
