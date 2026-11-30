@@ -91,7 +91,7 @@ app.use((req, res) => {
 app.use(errorMailMiddleware)
 
 app.listen(PORT, () => {
-  console.log("URI_DB:", URI_DB)
+  console.log("MongoDB Conectado")
   connectMongoDb(URI_DB)
   console.log(`Servidor en escucha en el puerto http://localhost:${PORT}`)
 })

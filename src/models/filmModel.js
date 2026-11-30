@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 
 //  Schema ---> esquema que valida los datos de cada propiedad
 const filmSchema = new mongoose.Schema({
-    title: {type: String, required: true},
+    title: {type: String, required: true, unique: true},
     year: {type: Number, required: true,},
     genre: {type: String, default: "generica"},
 }, {
@@ -10,6 +10,6 @@ const filmSchema = new mongoose.Schema({
 })
 
 //  Model ---> me permite utilizar los metodos de MongoDbs
-const Film = mongoose.model("FIlm", filmSchema)
+const Film = mongoose.model("Film", filmSchema)
 
 export { Film }
